@@ -1,0 +1,18 @@
+[project]
+name = "jupiter-engine-sample"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["psycopg[binary]>=3.2", "google-genai>=1.0", "requests>=2.32", "pillow>=11"]
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.15"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests/fact_store", "tests/source_pull", "tests/relationships", "tests/image_ontology"]
+
+[tool.ruff]
+line-length = 115
