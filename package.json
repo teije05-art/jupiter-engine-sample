@@ -2,29 +2,12 @@
   "name": "jupiter-engine-sample",
   "private": true,
   "scripts": {
-    "test": "jest --runInBand",
-    "check": "tsc --noEmit --target es2022 --module commonjs --skipLibCheck --strict src/photo_record/*.ts"
+    "test": "vitest run --globals",
+    "check": "tsc --noEmit --target es2022 --module commonjs --skipLibCheck --types node,vitest/globals --strict src/photo_record/*.ts"
   },
   "devDependencies": {
-    "@types/jest": "30.0.0",
     "@types/node": "24.13.2",
-    "jest": "30.4.2",
-    "ts-jest": "29.4.11",
-    "typescript": "5.9.3"
-  },
-  "jest": {
-    "testEnvironment": "node",
-    "transform": {
-      "^.+\\.ts$": [
-        "ts-jest",
-        {
-          "tsconfig": {
-            "target": "ES2022",
-            "module": "CommonJS",
-            "isolatedModules": true
-          }
-        }
-      ]
-    }
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
   }
 }
