@@ -1,46 +1,72 @@
-# Jupiter Engine · Code sample
+# Jupiter Engine · Product evidence for retail compliance
 
-**For demonstration only.** This is a small, anonymised extract from Jupiter’s private Engine repository. We adapted selected components to run together with fictional product records, generated images and simulated service responses. The full application, customer data, credentials and production configuration are excluded.
+Jupiter helps retail teams decide what they need to check before a product can go on sale. When a retailer orders the same product again, the team starts with a practical question. **Can we still rely on the tests we paid for last time?**
 
-**The next shipment has the same product code. Does the old test report still describe it?**
+A product code can stay the same even when the material changes. The buyer has the latest catalogue. The compliance team has an earlier test report. A new photo might tell a different story. Jupiter brings those records together so the team can see what changed, where each detail came from and which earlier decisions need another look.
 
-A retailer’s product feed now says metal. The earlier assessment relied on plastic. Opening that assessment should still show plastic, the source row that said it, and the requirement the team checked. The new record should show metal.
+> **Demo only.** This is a small, anonymised extract from Jupiter’s private Engine repository. It includes working Python, PostgreSQL and TypeScript code, adapted to run locally with fictional products and simulated inputs. The full application, customer records, credentials and production configuration are excluded.
 
-[Run the example](tests/image_ontology/test_product_review.py) · [Follow the evidence](db/relationships.sql#L638) · [See what a photo can change](src/photo_record/photo-record.ts#L170)
+[Run the example](#run-the-example) · [Read the five scenarios](tests/image_ontology/test_product_review.py) · [Explore the code](#explore-the-code)
 
-The Engine is under development. This example uses a fictional requirement to show what changed and what the earlier decision relied on. Deciding whether a certificate covers the new shipment requires a separate check of scope, dates and applicable rules.
+## One product, two kinds of change
 
-## Try it locally
+Imagine a retailer reordering a cup. The catalogue says **plastic**, and the team based its earlier assessment on that entry. A new photo makes the cup look metallic. Is the catalogue wrong, or is that just a finish?
 
-Use Python 3.12 with uv, Node.js 22.18 or newer, and PostgreSQL 17 with `initdb` and `pg_ctl` on your path. Run as a regular user on macOS or Linux.
+### 1. The photo looks different
+
+The first four scenarios hold the catalogue entry fixed and vary what two readings of the photo say. The comparison uses agreement between readings to decide when to flag a difference.
+
+| First reading | Second reading | What the team sees |
+| --- | --- | --- |
+| Plastic | Plastic | The photo agrees with the record. |
+| Metal | Metal | Check the material. The photo and the record disagree. |
+| Metal | Plastic | The readings disagree. Leave the comparison open. |
+| Metal | No second reading | There is too little evidence to compare. |
+
+In every case, the recorded material stays **plastic**. A photo can prompt a question. It cannot establish the composition of the cup. The [test](tests/image_ontology/test_product_review.py#L53) reopens the product to check that the source value survived and verifies that a different retailer cannot see the data.
+
+### 2. The catalogue itself changes
+
+Now the next catalogue lists **metal** under the same product code. If the software simply replaced the old value, the earlier assessment would appear to have been made for a metal cup.
+
+The [fifth scenario](tests/image_ontology/test_product_review.py#L87) follows the earlier assessment back to the exact version it used. Here is the output from that test.
+
+```text
+Current material: Metal | Earlier assessment: Plastic | Original source retained
+```
+
+The team now knows which difference to investigate before reusing the report. The Engine is in development, and this example stops there. It uses a fictional requirement and a supplied decision. A real decision about certificate coverage also needs the report’s scope, validity dates and applicable rules.
+
+## Run the example
+
+This is a command-line demonstration. Use Python 3.12 with [uv](https://docs.astral.sh/uv/), Node.js 22.18 or newer, and PostgreSQL 17 with `initdb` and `pg_ctl` on your path. Run as a regular user on macOS or Linux.
 
 ```sh
+git clone https://github.com/teije05-art/jupiter-engine-sample.git
+cd jupiter-engine-sample
 uv run --python 3.12 --locked pytest -q -s tests/image_ontology/test_product_review.py
 ```
 
-The test creates a temporary PostgreSQL cluster on a private Unix socket and removes it on exit. The first install downloads dependencies. The scenarios need no retailer accounts, model credentials or existing database.
+You should see four comparisons, the history check above and five passing tests. The first run downloads dependencies. The example starts a temporary PostgreSQL database on a private Unix socket and removes it afterwards. It needs no existing database, retailer account or model key.
 
-### What changes when a photo disagrees?
+## Explore the code
 
-The source says plastic. The test passes controlled readings through the Python scanner, opens the saved observations and current fact, and sends them to the TypeScript comparison used for product review.
+| Question | Where to look |
+| --- | --- |
+| What did the retailer send? | [Python readers](src/source_pull/connectors) handle catalogue entries, inspection records and label history. They distinguish a failed request from a valid reply with no records. |
+| Which value is current? | PostgreSQL keeps [the current value and its source](db/fact_store.sql#L422) alongside [earlier versions](db/fact_store.sql#L921). |
+| When should a photo raise a question? | The [Python scanner](src/image_ontology/scanner.py#L364) records observations. The [TypeScript comparison](src/photo_record/photo-record.ts#L170) distinguishes agreement, contradiction, additional information and uncertainty. |
+| Which other products could be affected? | [Relationship tests](tests/relationships/test_relationships.py#L33) trace a product to a requirement and its source passage, then work backwards from a changed passage to the products that used it. |
 
-| First reading | Second reading | Result |
-| --- | --- | --- |
-| Plastic | Plastic | Matches the record |
-| Metal | Metal | Flag the difference |
-| Metal | Plastic | Leave the comparison open |
-| Metal | Unavailable | Leave the comparison open |
+## How we check for regressions
 
-All four cases reopen the record in a fresh session. The source still says plastic. A different retailer cannot read that product’s facts or observations. The fifth case changes the **source itself**, then follows the earlier assessment back to its original evidence.
+The examples use generated images, scripted model readings and simulated network replies. The database, version history and comparison logic run for real. A two-term dictionary lets the comparison match the words in the catalogue to the readings from the photo. The tests check how the software handles model output. Measuring live model accuracy requires a separate set of labelled images.
 
-## Where the decisions happen
+- [Photo evaluation](src/image_ontology/scoring.py#L31) scores visible details separately from cases where the right answer is “can’t tell”. [Tests](tests/image_ontology/test_image_acceptance.py#L131) keep an invisible detail distinct from a failed read.
+- [Import tests](tests/source_pull/test_response_contract.py#L98) inspect stored results after a failed page or a reply for the wrong product.
+- [Rebuild tests](tests/relationships/test_rebuild.py) check that refreshing suggested matches preserves both accepted and rejected decisions.
 
-- **Can we trust the reply?** [Three readers](src/source_pull/connectors) handle the catalogue, inspections and label history. A missing list is a failed call. An explicit empty list or null can mean there is no record. [Failure tests](tests/source_pull/test_response_contract.py) read the database after malformed replies and mismatched product codes.
-- **Which value did we use?** [The fact store](db/fact_store.sql#L422) keeps source statements, selects a current value and preserves [earlier versions](db/fact_store.sql#L921). A material field that says “same as the previous product” supplies no material.
-- **What can we tell from a photo?** [The scanner](src/image_ontology/scanner.py#L364) records the image, the reading and how it was confirmed. [The comparison](src/photo_record/photo-record.ts#L170) distinguishes a contradiction, an additional observation, agreement and insufficient evidence. A visible battery compartment and a recorded battery are different claims.
-- **Which products need another look?** [Relationship tests](tests/relationships/test_relationships.py#L33) follow a product to a requirement and its source passage, then work backwards from a changed passage to affected products. A similar product supplies no automatic proof. [A refresh preserves accepted and rejected matches](tests/relationships/test_rebuild.py).
-
-## How to check a change
+Run the full test suites and static checks from the repository root.
 
 ```sh
 uv run --python 3.12 --locked pytest -q
@@ -49,7 +75,3 @@ npm ci --ignore-scripts
 npm run check
 npm test
 ```
-
-[Scoring](src/image_ontology/scoring.py#L31) separates accuracy on visible traits from the ability to recognise when an answer is impossible. [Regression cases](tests/image_ontology/test_image_acceptance.py#L36) distinguish a failed read from an invisible detail. An extra check on [printed origin](tests/image_ontology/test_image_acceptance.py#L481) measures how often a named country is right.
-
-The tests use generated images, scripted model outputs and simulated network replies. They check how the system handles evidence. They do not measure live model accuracy. The cross-language example supplies a small material dictionary and connects the components directly. Retailer field names have been adapted. Customer records, the deployed application, spreadsheet import, separate ERP integrations and production configuration are excluded.
